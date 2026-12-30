@@ -41,6 +41,9 @@ public class Extrator {
     private static final Pattern HORAS_ANTES_RUIM = Pattern.compile(
             "(?:ate|prazo de|prazo maximo de|minimo de|antecedencia de|dentro de|apos|cada|r\\$)\\s*$");
 
+    // ---- RC: "ODPV_RC00013881", "RC: 13881", "RC nº 00013881" ----
+    private static final Pattern RC = Pattern.compile("(?<![a-z])rc[\\s_.:#|-]*(?:(?:n[o.º°]*|numero)[\\s.:]*)?(\\d{4,12})(?!\\d)");
+
     // ---- datas ----
     private static final List<String> MESES = Arrays.asList("janeiro", "fevereiro", "marco", "abril", "maio", "junho",
             "julho", "agosto", "setembro", "outubro", "novembro", "dezembro");
@@ -67,6 +70,7 @@ public class Extrator {
         List<Achado<LocalDate>> datas = new ArrayList<>();
         for (String linha : doc.linhas) {
             String n = normalizar(linha);
+            if (p.rc == null) lerRc(linha, p);
             Matcher m = FRASE_VALOR_HORA.matcher(n);
             while (m.find()) somar(valores, m.group(1), 2, linha, m.start());
             m = FRASE_VALOR_POR_HORA.matcher(n);
@@ -106,6 +110,14 @@ public class Extrator {
                 if (!p.tipo.isEmpty()) break;
             }
         }
+    }
+
+    /** Guarda a primeira RC encontrada no texto (nome do arquivo ou linha do documento). */
+    static void lerRc(String s, Proposta p) {
+        Matcher m = RC.matcher(normalizar(s));
+        if (!m.find()) return;
+        p.rc = "RC" + m.group(1);
+        p.trechos.put("rc", recorte(s, m.start()));
     }
 
     /** "Proposta Comercial" / "Proposta Técnica" num título ou nome de arquivo. */

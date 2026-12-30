@@ -31,15 +31,24 @@ public class Varredura {
                 return FileVisitResult.CONTINUE;
             }
         });
-        List<Map<String, Object>> lista = arquivos.parallelStream().map(f -> ler(dir, f))
+        List<Proposta> lidas = arquivos.parallelStream().map(f -> ler(dir, f)).collect(Collectors.toList());
+        List<Map<String, Object>> lista = lidas.stream().filter(Varredura::comercial)
                 .sorted(Comparator.comparingInt((Proposta p) -> p.its).reversed().thenComparing(p -> p.arquivo))
                 .map(Proposta::paraMapa).collect(Collectors.toList());
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("diretorio", dir.toString());
         r.put("propostas", lista);
+        r.put("tecnicas", (int) lidas.stream().filter(p -> p.tipo.equals("Técnica")).count());
+        r.put("semTipo", lidas.stream().filter(p -> !comercial(p) && !p.tipo.equals("Técnica"))
+                .map(p -> p.arquivo).sorted().collect(Collectors.toList()));
         r.put("ignorados", ignorados);
         r.put("semAcesso", semAcesso);
         return r;
+    }
+
+    /** Entram as comerciais e também as que não puderam ser lidas, para não sumirem sem aviso. */
+    private static boolean comercial(Proposta p) {
+        return p.tipo.toLowerCase(Locale.ROOT).contains("comercial") || (p.tipo.isEmpty() && p.erro != null);
     }
 
     static Proposta ler(Path base, Path f) {
@@ -50,12 +59,16 @@ public class Varredura {
         Matcher m = ITS.matcher(p.arquivo);
         if (m.find()) p.its = Integer.parseInt(m.group(1));
         p.tipo = Extrator.tipo(p.arquivo.matches("(?i)^its.*") ? p.arquivo : "ITS " + p.arquivo);
+        Extrator.lerRc(p.arquivo, p);
+        if (p.tipo.equals("Técnica")) return p;            // não entra na lista, nem precisa abrir
+        boolean tipoNoNome = !p.tipo.isEmpty();
         if (p.arquivo.toLowerCase(Locale.ROOT).endsWith(".doc")) {
             p.erro = "Formato antigo (.doc). Abra no Word e salve como .docx para que seja lido.";
             return p;
         }
         try {
             Extrator.extrair(LeitorDocx.ler(f), p);
+            if (!tipoNoNome && p.valorHora != null) p.tipo = "Comercial";   // só a comercial traz valor-hora
         } catch (Exception e) {
             p.erro = "Não foi possível ler: o arquivo pode estar corrompido, protegido por senha ou sem permissão.";
             System.err.println("Falha em " + f + ": " + e);

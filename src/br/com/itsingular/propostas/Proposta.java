@@ -11,6 +11,7 @@ import java.util.Map;
 public class Proposta {
     public int its;
     public String arquivo;
+    public String rc;                   // ex.: RC00013881
     public String pasta;
     public String tipo = "";            // Comercial, Técnica ou vazio
     public BigDecimal horas;
@@ -31,6 +32,7 @@ public class Proposta {
         m.put("its", its);
         m.put("arquivo", arquivo);
         m.put("pasta", pasta);
+        m.put("rc", rc);
         m.put("tipo", tipo);
         m.put("horas", horas);
         m.put("valorHora", valorHora);

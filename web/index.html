@@ -26,7 +26,8 @@ button:disabled{opacity:.55;cursor:default}
 .nums b{display:block;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
 .nums span{color:var(--suave);font-size:13px}
 .filtros{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.filtros input{flex:1 1 260px;width:auto;margin:0}.filtros select{width:auto;margin:0}
+.filtros{align-items:end}
+.filtros label{flex:1 1 170px;font-size:13px;color:var(--suave)}.filtros label.ano{flex:0 0 130px}
 .rolagem{overflow-x:auto;background:var(--papel);border:1px solid var(--linha);border-radius:8px}
 table{border-collapse:collapse;width:100%;min-width:940px}
 th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--linha);vertical-align:top}
@@ -36,6 +37,7 @@ th button{all:unset;cursor:pointer;font-weight:600;color:var(--suave)}
 th button:focus-visible{outline:2px solid var(--acao)}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.item{cursor:pointer}tr.item:hover,tr.aberta{background:var(--realce)}
+td.rc{white-space:nowrap}
 td.its{font-weight:650;white-space:nowrap}
 .pasta{display:block;font-size:12.5px;color:var(--suave)}
 .arq{all:unset;cursor:pointer;overflow-wrap:anywhere}.arq:focus-visible{outline:2px solid var(--acao)}
@@ -46,6 +48,17 @@ td.its{font-weight:650;white-space:nowrap}
 .det dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 .det dt{color:var(--suave)}.det dd{margin:0}
 .det p{margin:0 0 8px}
+dialog{width:min(620px,94vw);padding:0;border:1px solid var(--linha);border-radius:10px;background:var(--papel);color:var(--tinta)}
+dialog::backdrop{background:rgba(10,20,24,.5)}
+.dlg{display:flex;flex-direction:column;height:min(560px,84vh);padding:20px}
+.dlg h2{font-size:18px;margin:0 0 6px}
+.dlg .atual{margin:0 0 12px;font-size:13.5px;color:var(--suave);overflow-wrap:anywhere}
+.dlg ul{flex:1;overflow-y:auto;list-style:none;margin:0;padding:4px;border:1px solid var(--linha);border-radius:6px}
+.dlg li button{display:block;width:100%;height:auto;padding:9px 12px;text-align:left;background:none;border:0;color:var(--tinta);font-weight:400}
+.dlg li button:hover{background:var(--realce)}
+.dlg li button.acima{color:var(--acao);font-weight:600}
+.dlg .pe{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.dlg .msg{margin:0 0 12px}
 .vazio{padding:36px;text-align:center;color:var(--suave)}
 </style>
 </head>
@@ -56,22 +69,40 @@ td.its{font-weight:650;white-space:nowrap}
     <label class="campo">Pasta das propostas
       <input type="text" v-model="dir" placeholder="C:\Propostas" spellcheck="false">
     </label>
+    <button class="sec" type="button" @click="escolher">Escolher pasta</button>
     <label class="check"><input type="checkbox" v-model="sub"> Incluir subpastas</label>
     <button :disabled="lendo">{{ lendo ? 'Lendo…' : 'Ler propostas' }}</button>
   </form>
   <div class="msg" v-if="erro" role="alert">{{ erro }}</div>
 
+  <dialog ref="dlg" aria-labelledby="dlgt"><div class="dlg">
+    <h2 id="dlgt">Escolher pasta</h2>
+    <p class="atual">{{ nav.atual || 'Escolha por onde começar' }}</p>
+    <div class="msg" v-if="nav.erro" role="alert">{{ nav.erro }}</div>
+    <ul ref="lista">
+      <li v-if="nav.acima!=null"><button type="button" class="acima" @click="abrir(nav.acima)">↑ Voltar um nível</button></li>
+      <li v-for="f in nav.pastas" :key="f.caminho"><button type="button" @click="abrir(f.caminho)">{{ f.nome }}</button></li>
+      <li v-if="nav.atual && !nav.pastas.length" class="vazio">Não há subpastas aqui.</li>
+    </ul>
+    <div class="pe">
+      <button class="sec" type="button" @click="$refs.dlg.close()">Cancelar</button>
+      <button type="button" :disabled="!nav.atual" @click="usar">Usar esta pasta</button>
+    </div>
+  </div></dialog>
+
   <template v-if="dados">
     <div class="nums">
-      <div><b>{{ resumo.its }}</b><span>propostas (ITS)</span></div>
-      <div><b>{{ filtradas.length }}</b><span>arquivos Word</span></div>
+      <div><b>{{ resumo.its }}</b><span>ITS</span></div>
+      <div><b>{{ filtradas.length }}</b><span>propostas comerciais</span></div>
       <div><b>{{ num(resumo.horas) }}</b><span>horas</span></div>
       <div><b>{{ moeda(resumo.valor) }}</b><span>valor total</span></div>
     </div>
     <div class="filtros">
-      <input type="search" v-model="busca" placeholder="Buscar por ITS ou nome" aria-label="Buscar por ITS ou nome">
-      <select v-model="tipo" aria-label="Tipo"><option value="">Todos os tipos</option><option>Comercial</option><option>Técnica</option></select>
-      <select v-model="ano" aria-label="Ano"><option value="">Todos os anos</option><option v-for="a in anos" :key="a">{{ a }}</option></select>
+      <label>Número da proposta<input type="search" v-model="bIts" placeholder="Ex.: 269"></label>
+      <label>RC<input type="search" v-model="bRc" placeholder="Ex.: 13881"></label>
+      <label>Valor-hora<input type="search" v-model="bValor" placeholder="Ex.: 132,50" inputmode="decimal"></label>
+      <label class="ano">Ano<select v-model="ano"><option value="">Todos</option><option v-for="a in anos" :key="a">{{ a }}</option></select></label>
+      <button class="sec" type="button" @click="limpar" :disabled="!pesquisando">Limpar</button>
       <button class="sec" type="button" @click="exportar" :disabled="!filtradas.length">Exportar para Excel</button>
     </div>
     <div class="rolagem">
@@ -85,7 +116,7 @@ td.its{font-weight:650;white-space:nowrap}
             <tr class="item" :class="{aberta:aberta===p}" @click="aberta=aberta===p?null:p">
               <td class="its">ITS{{ p.its }}</td>
               <td><button class="arq" type="button" :aria-expanded="aberta===p">{{ p.arquivo }}</button><span class="pasta" v-if="p.pasta">{{ p.pasta }}</span></td>
-              <td>{{ p.tipo || '–' }}</td>
+              <td class="rc"><span v-if="p.rc">{{ p.rc }}</span><span v-else class="falta">–</span></td>
               <td class="n"><span v-if="p.horas!=null">{{ num(p.horas) }}</span><span v-else class="falta">–</span></td>
               <td class="n"><span v-if="p.valorHora!=null">{{ moeda(p.valorHora) }}</span><span v-else class="falta">–</span></td>
               <td class="n"><span v-if="p.total!=null">{{ moeda(p.total) }}</span><span v-else class="falta">–</span></td>
@@ -102,9 +133,11 @@ td.its{font-weight:650;white-space:nowrap}
           </template>
         </tbody>
       </table>
-      <div class="vazio" v-else>{{ dados.propostas.length ? 'Nenhuma proposta com esses filtros.' : 'Nenhum arquivo Word com ITS e número no nome foi encontrado nesta pasta.' }}</div>
+      <div class="vazio" v-else>{{ dados.propostas.length ? 'Nenhuma proposta encontrada nesta pesquisa.' : 'Nenhuma proposta comercial com ITS e número no nome foi encontrada nesta pasta.' }}</div>
     </div>
     <p class="nota">Clique em uma linha para ver o trecho do documento de onde saiu cada dado. Horas e valor total somam cada ITS uma única vez, pela proposta com data mais recente.</p>
+    <p class="nota" v-if="dados.tecnicas">{{ dados.tecnicas }} proposta(s) técnica(s) ficaram de fora da lista.</p>
+    <p class="nota" v-if="dados.semTipo.length">Não deu para saber se são comerciais (sem "comercial" no nome e sem valor-hora): {{ dados.semTipo.join(', ') }}</p>
     <p class="nota" v-if="dados.ignorados.length">{{ dados.ignorados.length }} arquivo(s) Word sem ITS no nome ficaram de fora: {{ dados.ignorados.slice(0,5).join(', ') }}{{ dados.ignorados.length>5?'…':'' }}</p>
     <p class="nota" v-if="dados.semAcesso.length">Sem permissão para ler {{ dados.semAcesso.length }} item(ns): {{ dados.semAcesso.slice(0,3).join(', ') }}</p>
   </template>
@@ -113,20 +146,27 @@ td.its{font-weight:650;white-space:nowrap}
 <script>
 const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 Vue.createApp({
-  data: () => ({ dir:'', sub:true, lendo:false, erro:'', dados:null, busca:'', tipo:'', ano:'', ordem:'its', desc:true, aberta:null,
-    colunas:[{k:'its',t:'ITS'},{k:'arquivo',t:'Proposta'},{k:'tipo',t:'Tipo'},{k:'horas',t:'Horas',n:1},{k:'valorHora',t:'Valor-hora',n:1},{k:'total',t:'Total',n:1},{k:'data',t:'Data',n:1},{k:'sitT',t:'Situação'}],
-    campos:[{k:'horas',t:'Horas'},{k:'valorHora',t:'Valor-hora'},{k:'data',t:'Data'}] }),
+  data: () => ({ dir:'', sub:true, lendo:false, erro:'', dados:null, bIts:'', bRc:'', bValor:'', ano:'', ordem:'its', desc:true, aberta:null, nav:{atual:'',acima:null,pastas:[],erro:''},
+    colunas:[{k:'its',t:'ITS'},{k:'arquivo',t:'Proposta'},{k:'rc',t:'RC'},{k:'horas',t:'Horas',n:1},{k:'valorHora',t:'Valor-hora',n:1},{k:'total',t:'Total',n:1},{k:'data',t:'Data',n:1},{k:'sitT',t:'Situação'}],
+    campos:[{k:'rc',t:'RC'},{k:'horas',t:'Horas'},{k:'valorHora',t:'Valor-hora'},{k:'data',t:'Data'}] }),
   async mounted(){
     try { const c = await (await fetch('/api/config')).json(); this.dir=c.diretorio; this.sub=c.subpastas; if(this.dir) this.ler(); }
     catch { this.erro='O servidor não respondeu. Verifique se a janela do programa continua aberta.'; }
   },
   computed: {
+    pesquisando(){ return !!(this.bIts||this.bRc||this.bValor||this.ano); },
     anos(){ return [...new Set(this.dados.propostas.filter(p=>p.data).map(p=>p.data.slice(0,4)))].sort().reverse(); },
     filtradas(){
-      const b = semAcento(this.busca.trim()), bs = b.replace(/\s/g,'');
+      const digitos = s => s.replace(/\D/g,'').replace(/^0+/,'');
+      const its = digitos(this.bIts), nome = its ? '' : semAcento(this.bIts.trim());    // sem número, procura no nome
+      const rc = digitos(this.bRc), rcInvalida = !rc && this.bRc.trim() && !/^[odpvrc_\s0-]*$/i.test(this.bRc);
+      // "R$ 132,50", "132.50" e "132" valem; compara com o começo do valor formatado
+      let v = this.bValor.replace(/[^\d.,]/g,'');
+      v = v.includes(',') ? v.replace(/\./g,'') : v.replace(/\.(?=\d{3}(\D|$))/g,'').replace('.',',');
       const l = this.dados.propostas.filter(p =>
-        (!b || semAcento(p.arquivo).includes(b) || ('its'+p.its).includes(bs)) &&
-        (!this.tipo || semAcento(p.tipo).includes(semAcento(this.tipo))) &&
+        (!its || String(p.its).startsWith(its)) && (!nome || semAcento(p.arquivo).includes(nome)) &&
+        !rcInvalida && (!rc || digitos(p.rc||'').includes(rc)) &&
+        (!v || (p.valorHora!=null && p.valorHora.toFixed(2).replace('.',',').startsWith(v))) &&
         (!this.ano || (p.data||'').startsWith(this.ano)));
       const k=this.ordem, s=this.desc?-1:1;
       return l.sort((a,c) => {
@@ -144,6 +184,17 @@ Vue.createApp({
     }
   },
   methods: {
+    limpar(){ this.bIts=this.bRc=this.bValor=this.ano=''; },
+    escolher(){ this.$refs.dlg.showModal(); this.abrir(this.dir); },
+    async abrir(caminho){
+      try {
+        const r = await fetch('/api/pastas',{method:'POST',headers:{'X-Leitor':'1','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({diretorio:caminho})});
+        const j = await r.json();
+        if (!r.ok) { this.nav.erro=j.erro; return; }
+        this.nav={...j,erro:''}; this.$refs.lista.scrollTop=0;
+      } catch { this.nav.erro='O servidor não respondeu. Verifique se o programa continua aberto.'; }
+    },
+    usar(){ this.dir=this.nav.atual; this.$refs.dlg.close(); this.ler(); },
     async ler(){
       this.lendo=true; this.erro='';
       try {
@@ -151,26 +202,26 @@ Vue.createApp({
         const j = await r.json();
         if (!r.ok) { this.erro=j.erro; this.dados=null; return; }
         j.propostas.forEach(p => { p.sit=this.situacao(p); p.sitT=p.sit.t; });
-        this.aberta=null; this.dados=j;
+        this.aberta=null; this.limpar(); this.dados=j;
       } catch { this.erro='O servidor não respondeu. Verifique se a janela do programa continua aberta.'; }
       finally { this.lendo=false; }
     },
     situacao(p){
       if (p.erro) return {c:'er',t:'Não lido'};
-      const f=[]; const tec=p.tipo==='Técnica';          // proposta técnica não traz valores
-      if (p.horas==null&&!tec) f.push('horas'); if (p.valorHora==null&&!tec) f.push('valor'); if (!p.data) f.push('data');
+      const f=[];
+      if (p.horas==null) f.push('horas'); if (p.valorHora==null) f.push('valor'); if (!p.data) f.push('data');
       if (f.length) return {c:'conf',t:'Falta '+f.join(', ')};
       return p.avisos.length ? {c:'conf',t:'Conferir'} : {c:'ok',t:'Completa'};
     },
-    ordenar(k){ if(this.ordem===k) this.desc=!this.desc; else { this.ordem=k; this.desc=k!=='arquivo'&&k!=='tipo'; } },
+    ordenar(k){ if(this.ordem===k) this.desc=!this.desc; else { this.ordem=k; this.desc=k!=='arquivo'&&k!=='rc'; } },
     num: v => Number(v).toLocaleString('pt-BR'),
     moeda: v => Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),
     dataBr: d => d.split('-').reverse().join('/'),
     exportar(){
       const n = v => v==null ? '' : String(v).replace('.',',');
       const t = s => { s=String(s??''); if(/^[=+\-@]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; };
-      const l=[['ITS','Proposta','Tipo','Horas','Valor-hora','Total','Data','Situação'].join(';')];
-      for (const p of this.filtradas) l.push(['ITS'+p.its,t(p.arquivo),t(p.tipo),n(p.horas),n(p.valorHora),n(p.total),p.data?this.dataBr(p.data):'',t(p.sit.t)].join(';'));
+      const l=[['ITS','Proposta','RC','Horas','Valor-hora','Total','Data','Situação'].join(';')];
+      for (const p of this.filtradas) l.push(['ITS'+p.its,t(p.arquivo),p.rc||'',n(p.horas),n(p.valorHora),n(p.total),p.data?this.dataBr(p.data):'',t(p.sit.t)].join(';'));
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob(['\ufeff'+l.join('\r\n')],{type:'text/csv;charset=utf-8'}));
       a.download='propostas.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);

@@ -48,10 +48,11 @@ public class Main {
                 m.put("diretorio", cfg.getProperty("diretorio", ""));
                 m.put("subpastas", !"false".equals(cfg.getProperty("subpastas")));
                 json(x, 200, m);
-            } else if (rota.equals("/api/propostas")) {
+            } else if (rota.equals("/api/propostas") || rota.equals("/api/pastas")) {
                 // o cabeçalho próprio impede que outros sites acionem a leitura pelo navegador
                 if (!"POST".equals(x.getRequestMethod()) || x.getRequestHeaders().getFirst("X-Leitor") == null)
                     json(x, 405, erro("Requisição inválida."));
+                else if (rota.equals("/api/pastas")) pastas(x);
                 else propostas(x);
             } else arquivo(x, rota.equals("/") ? "/index.html" : rota);
         } catch (Exception e) {
@@ -62,12 +63,67 @@ public class Main {
         }
     }
 
-    private static void propostas(HttpExchange x) throws IOException {
+    /** Lista as subpastas de uma pasta; sem pasta informada, os atalhos e unidades do computador. */
+    private static void pastas(HttpExchange x) throws IOException {
+        String dir = formulario(x).getOrDefault("diretorio", "").trim().replaceAll("^\"|\"$", "");
+        List<Object> itens = new ArrayList<>();
+        Map<String, Object> r = new LinkedHashMap<>();
+        Path p = null;
+        try { if (!dir.isEmpty()) p = Paths.get(dir); } catch (InvalidPathException ignorado) { /* volta ao início */ }
+        if (p == null || !p.isAbsolute() || !Files.isDirectory(p)) {
+            Path casa = Paths.get(System.getProperty("user.home"));
+            atalho(itens, "Área de Trabalho", casa.resolve("Desktop"));
+            atalho(itens, "Documentos", casa.resolve("Documents"));
+            atalho(itens, "Downloads", casa.resolve("Downloads"));
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(casa, "OneDrive*")) {
+                for (Path o : ds) atalho(itens, o.getFileName().toString(), o);
+            } catch (IOException ignorado) { /* sem OneDrive */ }
+            atalho(itens, "Minha pasta de usuário", casa);
+            for (File u : File.listRoots()) atalho(itens, "Disco " + u.getPath(), u.toPath());
+            r.put("atual", "");
+            r.put("acima", null);
+        } else {
+            p = p.normalize();
+            List<Path> subs = new ArrayList<>();
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(p)) {
+                for (Path f : ds) {
+                    String n = f.getFileName().toString();
+                    try {
+                        if (Files.isDirectory(f) && !n.startsWith(".") && !n.startsWith("$") && !Files.isHidden(f)) subs.add(f);
+                    } catch (IOException ignorado) { /* pasta sem acesso */ }
+                }
+            } catch (IOException | DirectoryIteratorException e) {
+                json(x, 400, erro("Sem permissão para abrir esta pasta."));
+                return;
+            }
+            subs.sort(Comparator.comparing(f -> f.getFileName().toString(), java.text.Collator.getInstance(new Locale("pt", "BR"))));
+            for (Path f : subs) atalho(itens, f.getFileName().toString(), f);
+            r.put("atual", p.toString());
+            r.put("acima", p.getParent() == null ? "" : p.getParent().toString());
+        }
+        r.put("pastas", itens);
+        json(x, 200, r);
+    }
+
+    private static void atalho(List<Object> itens, String nome, Path p) {
+        if (!Files.isDirectory(p)) return;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("nome", nome);
+        m.put("caminho", p.toString());
+        itens.add(m);
+    }
+
+    private static Map<String, String> formulario(HttpExchange x) throws IOException {
         Map<String, String> f = new HashMap<>();
         for (String par : new String(tudo(x.getRequestBody()), StandardCharsets.UTF_8).split("&")) {
             String[] kv = par.split("=", 2);
             if (kv.length == 2) f.put(kv[0], URLDecoder.decode(kv[1], "UTF-8"));
         }
+        return f;
+    }
+
+    private static void propostas(HttpExchange x) throws IOException {
+        Map<String, String> f = formulario(x);
         // "Copiar como caminho" do Windows põe aspas em volta
         String dir = f.getOrDefault("diretorio", "").trim().replaceAll("^\"|\"$", "");
         boolean sub = !"false".equals(f.get("subpastas"));

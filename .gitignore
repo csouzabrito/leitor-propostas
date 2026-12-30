@@ -1,0 +1,24 @@
+# gerados
+build/
+out/
+bin/
+*.class
+*.jar
+
+# configuracao local (guarda o caminho da sua pasta)
+config.properties
+
+# propostas nunca devem ir para o Git
+*.doc
+*.docx
+*.docm
+*.pdf
+*.csv
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
